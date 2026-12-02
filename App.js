@@ -1,189 +1,276 @@
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  View,
-  Text,
-  Image,
-  ScrollView,
-  TouchableOpacity,
-  StyleSheet,
-  StatusBar
+  View, Text, TextInput, TouchableOpacity,
+  StyleSheet, StatusBar, ActivityIndicator,
+  ScrollView, Alert, KeyboardAvoidingView, Platform
 } from 'react-native';
-
-const stories = [
-  { name: 'Seu story', color: '#8B5CF6' },
-  { name: 'Lucas', color: '#EC4899' },
-  { name: 'Mariana', color: '#06B6D4' },
-  { name: 'Pedro', color: '#F59E0B' },
-  { name: 'Ana', color: '#10B981' }
-];
-
-const posts = [
-  {
-    user: 'Lucas Silva',
-    location: 'São Paulo, Brasil',
-    image: 'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?w=800',
-    caption: 'A vida é feita de momentos! ✨',
-    likes: 124
-  },
-  {
-    user: 'Mariana',
-    location: 'Praia',
-    image: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=800',
-    caption: 'Que lugar incrível! 🌊',
-    likes: 256
-  }
-];
+import { supabase } from './supabase';
 
 export default function App() {
-  const [liked, setLiked] = useState({});
-  const [tab, setTab] = useState('Início');
+  const [session, setSession] = useState(null);
+  const [modo, setModo] = useState('login');
+  const [email, setEmail] = useState('');
+  const [senha, setSenha] = useState('');
+  const [username, setUsername] = useState('');
+  const [nome, setNome] = useState('');
+  const [carregando, setCarregando] = useState(false);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+    });
+
+    const { data } = supabase.auth.onAuthStateChange(
+      (_event, novaSession) => setSession(novaSession)
+    );
+
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  async function entrar() {
+    if (!email.trim() || !senha) {
+      Alert.alert('Atenção', 'Preencha e-mail e senha.');
+      return;
+    }
+
+    setCarregando(true);
+    const { error } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password: senha
+    });
+    setCarregando(false);
+
+    if (error) Alert.alert('Erro ao entrar', error.message);
+  }
+
+  async function cadastrar() {
+    if (!email.trim() || !senha || !username.trim()) {
+      Alert.alert('Atenção', 'Preencha usuário, e-mail e senha.');
+      return;
+    }
+
+    if (senha.length < 6) {
+      Alert.alert('Senha curta', 'Use pelo menos 6 caracteres.');
+      return;
+    }
+
+    setCarregando(true);
+    const { data, error } = await supabase.auth.signUp({
+      email: email.trim(),
+      password: senha,
+      options: {
+        data: {
+          username: username.trim().toLowerCase(),
+          display_name: nome.trim() || username.trim()
+        }
+      }
+    });
+    setCarregando(false);
+
+    if (error) {
+      Alert.alert('Erro no cadastro', error.message);
+    } else if (!data.session) {
+      Alert.alert(
+        'Cadastro realizado!',
+        'Confira seu e-mail para confirmar a conta. Depois, volte e faça login.'
+      );
+      setModo('login');
+    } else {
+      Alert.alert('Sucesso!', 'Sua conta Vibra foi criada.');
+    }
+  }
+
+  async function sair() {
+    await supabase.auth.signOut();
+  }
+
+  if (session) {
+    const nomeUsuario =
+      session.user.user_metadata?.display_name ||
+      session.user.email;
+
+    return (
+      <View style={styles.container}>
+        <StatusBar barStyle="light-content" backgroundColor="#090711" />
+        <Text style={styles.logo}>VIBRA</Text>
+        <Text style={styles.titulo}>Olá, {nomeUsuario}!</Text>
+        <Text style={styles.subtitulo}>
+          Você entrou na sua conta Vibra.
+        </Text>
+        <View style={styles.cartao}>
+          <Text style={styles.cartaoTitulo}>Seu espaço começa aqui.</Text>
+          <Text style={styles.subtitulo}>
+            Em breve você poderá compartilhar fotos, vídeos e conversar.
+          </Text>
+        </View>
+        <TouchableOpacity style={styles.botao} onPress={sair}>
+          <Text style={styles.botaoTexto}>Sair da conta</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#09090F" />
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <StatusBar barStyle="light-content" backgroundColor="#090711" />
+      <ScrollView contentContainerStyle={styles.conteudo}>
+        <Text style={styles.logo}>VIBRA</Text>
+        <Text style={styles.subtituloLogo}>
+          Compartilhe seus momentos.
+        </Text>
 
-      <View style={styles.header}>
-        <Text style={styles.logo}>VIBRA<Text style={styles.dot}>.</Text></Text>
-        <View style={styles.headerIcons}>
-          <Text style={styles.icon}>♡</Text>
-          <Text style={styles.icon}>✉</Text>
-        </View>
-      </View>
+        <View style={styles.cartao}>
+          <Text style={styles.titulo}>
+            {modo === 'login' ? 'Bem-vindo de volta!' : 'Crie sua conta'}
+          </Text>
 
-      <ScrollView showsVerticalScrollIndicator={false}>
-        <View style={styles.stories}>
-          <Text style={styles.sectionTitle}>Stories</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            {stories.map((story, i) => (
-              <TouchableOpacity key={i} style={styles.story}>
-                <View style={[styles.storyCircle, { borderColor: story.color }]}>
-                  <Text style={styles.storyEmoji}>👤</Text>
-                </View>
-                <Text style={styles.storyName}>{story.name}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
+          {modo === 'cadastro' && (
+            <>
+              <TextInput
+                style={styles.input}
+                placeholder="Nome de exibição"
+                placeholderTextColor="#888"
+                value={nome}
+                onChangeText={setNome}
+              />
+              <TextInput
+                style={styles.input}
+                placeholder="Nome de usuário"
+                placeholderTextColor="#888"
+                autoCapitalize="none"
+                value={username}
+                onChangeText={setUsername}
+              />
+            </>
+          )}
 
-        <Text style={styles.sectionTitle}>Seu feed</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="Seu e-mail"
+            placeholderTextColor="#888"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            value={email}
+            onChangeText={setEmail}
+          />
 
-        {posts.map((post, i) => (
-          <View key={i} style={styles.post}>
-            <View style={styles.postHeader}>
-              <View style={styles.avatar}>
-                <Text>👤</Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.username}>{post.user}</Text>
-                <Text style={styles.location}>{post.location}</Text>
-              </View>
-              <Text style={styles.more}>•••</Text>
-            </View>
+          <TextInput
+            style={styles.input}
+            placeholder="Sua senha"
+            placeholderTextColor="#888"
+            secureTextEntry
+            value={senha}
+            onChangeText={setSenha}
+          />
 
-            <Image source={{ uri: post.image }} style={styles.postImage} />
-
-            <View style={styles.actions}>
-              <TouchableOpacity onPress={() =>
-                setLiked({ ...liked, [i]: !liked[i] })
-              }>
-                <Text style={[styles.action, liked[i] && styles.red]}>
-                  {liked[i] ? '♥' : '♡'}
-                </Text>
-              </TouchableOpacity>
-              <Text style={styles.action}>◯</Text>
-              <Text style={styles.action}>➤</Text>
-            </View>
-
-            <Text style={styles.likes}>
-              {post.likes + (liked[i] ? 1 : 0)} curtidas
-            </Text>
-            <Text style={styles.caption}>
-              <Text style={styles.username}>{post.user} </Text>
-              {post.caption}
-            </Text>
-            <Text style={styles.comments}>Ver todos os comentários</Text>
-          </View>
-        ))}
-      </ScrollView>
-
-      <View style={styles.bottom}>
-        {['Início', 'Buscar', 'Criar', 'Vídeos', 'Perfil'].map(item => (
           <TouchableOpacity
-            key={item}
-            onPress={() => setTab(item)}
-            style={styles.navItem}
+            style={styles.botao}
+            onPress={modo === 'login' ? entrar : cadastrar}
+            disabled={carregando}
           >
-            <Text style={[styles.navText, tab === item && styles.active]}>
-              {item === 'Início' ? '⌂' :
-               item === 'Buscar' ? '⌕' :
-               item === 'Criar' ? '＋' :
-               item === 'Vídeos' ? '▶' : '◉'}
-            </Text>
-            <Text style={[styles.navLabel, tab === item && styles.active]}>
-              {item}
+            {carregando
+              ? <ActivityIndicator color="#fff" />
+              : <Text style={styles.botaoTexto}>
+                  {modo === 'login' ? 'Entrar' : 'Criar conta'}
+                </Text>
+            }
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={() => setModo(
+              modo === 'login' ? 'cadastro' : 'login'
+            )}
+          >
+            <Text style={styles.alternar}>
+              {modo === 'login'
+                ? 'Não tem conta? Cadastre-se'
+                : 'Já tem conta? Faça login'}
             </Text>
           </TouchableOpacity>
-        ))}
-      </View>
-    </View>
+        </View>
+        <Text style={styles.rodape}>VIBRA • Conecte-se ao seu mundo</Text>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#09090F' },
-  header: {
-    height: 60, paddingHorizontal: 18,
-    flexDirection: 'row', alignItems: 'center',
-    justifyContent: 'space-between',
-    borderBottomWidth: 1, borderBottomColor: '#20202B'
+  container: {
+    flex: 1,
+    backgroundColor: '#090711',
+    justifyContent: 'center',
+    padding: 22
   },
-  logo: { color: '#FFFFFF', fontSize: 27, fontWeight: '900', letterSpacing: 2 },
-  dot: { color: '#A855F7' },
-  headerIcons: { flexDirection: 'row', gap: 22 },
-  icon: { color: '#FFFFFF', fontSize: 27 },
-  stories: { paddingVertical: 18 },
-  sectionTitle: {
-    color: '#FFFFFF', fontSize: 18,
-    fontWeight: 'bold', marginHorizontal: 16,
-    marginBottom: 14, marginTop: 12
+  conteudo: {
+    flexGrow: 1,
+    justifyContent: 'center'
   },
-  story: { alignItems: 'center', marginLeft: 15, width: 65 },
-  storyCircle: {
-    width: 62, height: 62, borderRadius: 31,
-    borderWidth: 2, alignItems: 'center',
-    justifyContent: 'center', backgroundColor: '#20202B'
+  logo: {
+    color: '#A855F7',
+    fontSize: 46,
+    fontWeight: '900',
+    textAlign: 'center',
+    letterSpacing: 5
   },
-  storyEmoji: { fontSize: 25 },
-  storyName: { color: '#BBBBCC', fontSize: 11, marginTop: 6 },
-  post: { marginBottom: 25 },
-  postHeader: {
-    flexDirection: 'row', alignItems: 'center',
-    padding: 13, gap: 10
+  subtituloLogo: {
+    color: '#aaa',
+    textAlign: 'center',
+    marginTop: 8,
+    marginBottom: 35
   },
-  avatar: {
-    width: 38, height: 38, borderRadius: 19,
-    backgroundColor: '#282037',
-    alignItems: 'center', justifyContent: 'center'
+  cartao: {
+    backgroundColor: '#171323',
+    borderRadius: 20,
+    padding: 22,
+    marginTop: 25
   },
-  username: { color: '#FFFFFF', fontWeight: 'bold' },
-  location: { color: '#9999AA', fontSize: 11 },
-  more: { color: '#FFFFFF', fontSize: 20 },
-  postImage: { width: '100%', height: 330, backgroundColor: '#20202B' },
-  actions: { flexDirection: 'row', padding: 12, gap: 18 },
-  action: { color: '#FFFFFF', fontSize: 27 },
-  red: { color: '#F43F5E' },
-  likes: { color: '#FFFFFF', fontWeight: 'bold', marginHorizontal: 13 },
-  caption: { color: '#DDDDDD', margin: 13, marginBottom: 8 },
-  comments: { color: '#777788', marginHorizontal: 13, fontSize: 12 },
-  bottom: {
-    height: 65, flexDirection: 'row',
-    justifyContent: 'space-around', alignItems: 'center',
-    backgroundColor: '#11111A',
-    borderTopWidth: 1, borderTopColor: '#282838'
+  titulo: {
+    color: '#fff',
+    fontSize: 24,
+    fontWeight: 'bold',
+    textAlign: 'center',
+    marginBottom: 22
   },
-  navItem: { alignItems: 'center' },
-  navText: { color: '#9999AA', fontSize: 23 },
-  navLabel: { color: '#9999AA', fontSize: 9 },
-  active: { color: '#A855F7' }
+  subtitulo: {
+    color: '#aaa',
+    fontSize: 15,
+    textAlign: 'center',
+    marginTop: 12
+  },
+  input: {
+    backgroundColor: '#241d33',
+    color: '#fff',
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 14,
+    fontSize: 15
+  },
+  botao: {
+    backgroundColor: '#9333EA',
+    padding: 17,
+    borderRadius: 12,
+    alignItems: 'center',
+    marginTop: 8
+  },
+  botaoTexto: {
+    color: '#fff',
+    fontWeight: 'bold',
+    fontSize: 16
+  },
+  alternar: {
+    color: '#C084FC',
+    textAlign: 'center',
+    marginTop: 22,
+    fontSize: 14
+  },
+  rodape: {
+    color: '#666',
+    textAlign: 'center',
+    marginTop: 30,
+    fontSize: 12
+  }
 });
